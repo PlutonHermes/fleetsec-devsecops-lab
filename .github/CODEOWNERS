@@ -1,0 +1,4 @@
+# Cualquier cambio en seguridad, IaC o pipelines requiere aprobación de Seguridad
+/.github/workflows/ @tu-usuario-github
+/.semgrep/ @tu-usuario-github
+/terraform/ @tu-usuario-github

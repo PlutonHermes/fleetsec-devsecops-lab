@@ -1,0 +1,155 @@
+name: FleetSec DevSecOps Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+  issues: write
+  security-events: write
+
+jobs:
+  # JOB 1: Detección de Secretos (Gitleaks)
+  secrets-scan:
+    name: Secrets Detection (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # JOB 2: SAST (Semgrep) + SCA & SBOM CycloneDX (Trivy FS)
+  sast-sca-sbom:
+    name: SAST, SCA & SBOM CycloneDX
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Trivy DB
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/trivy
+          key: trivy-db-${{ github.run_id }}
+          restore-keys: trivy-db-
+
+      - name: Run Semgrep SAST (Custom + CI Rules)
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: >-
+            p/ci
+            .semgrep/fleetsec-rules.yml
+
+      - name: Generate SBOM (CycloneDX JSON)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: cyclonedx
+          output: sbom-cyclonedx.json
+
+      - name: Upload SBOM Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx-json
+          path: sbom-cyclonedx.json
+
+      - name: SCA Dependency Scan (Block CVSS >= 8.0)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+  # JOB 3: IaC Security (Terraform Validate + Checkov)
+  iac-security:
+    name: IaC Security (Terraform & Checkov)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      - name: Terraform Init & Validate
+        working-directory: terraform/modules/security-baseline
+        run: |
+          terraform init -backend=false
+          terraform validate
+
+      - name: Run Checkov on Terraform Baseline
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: terraform/modules/security-baseline
+          framework: terraform
+          check: CKV_AWS_24,CKV_AWS_25,CKV_AWS_16,CKV_AWS_17,CKV_AWS_7
+          soft_fail: false
+
+  # JOB 4: Container Security (Pinned Tag Check + Trivy Image)
+  container-security:
+    name: Container Build & Trivy Image Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Enforce Pinned Base Image Tag (No :latest)
+        run: |
+          if grep -E "^FROM .*:latest" Dockerfile; then
+            echo "ERROR: La imagen base en Dockerfile no puede usar el tag :latest"
+            exit 1
+          fi
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker Image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: fleetsec-api:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan Container Image with Trivy (Block CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: fleetsec-api:${{ github.sha }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL
+
+  # JOB 5: Notificación Automática ante Fallo Crítico (Auditoría / Break-glass alert)
+  security-gate-alert:
+    name: Security Gate Failure Alert
+    needs: [secrets-scan, sast-sca-sbom, iac-security, container-security]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create CRITICAL Security Issue on Failure
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `[CRITICAL] Security Gate bloqueado en commit ${context.sha.substring(0,7)}`,
+              body: `El pipeline DevSecOps detectó hallazgos bloqueantes en el run #${context.runNumber}.\n\nRevisar los logs de GitHub Actions antes de aprobar cualquier excepción (Break-glass requiere 2 aprobadores en CODEOWNERS).`,
+              labels: ['security/critical']
+            });
