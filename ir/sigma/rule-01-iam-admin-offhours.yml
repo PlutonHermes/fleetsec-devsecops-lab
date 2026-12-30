@@ -1,0 +1,22 @@
+title: AWS IAM AdministratorAccess Attached to User Off-Hours
+id: 8f3a1c92-4b7d-4e11-9a20-110022334401
+status: experimental
+description: Detecta la adjunción de la política AdministratorAccess a un usuario IAM fuera del horario laboral (00:00-06:00 UTC).
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection_event:
+    eventSource: https://amazonaws.com
+    eventName: AttachUserPolicy
+    requestParameters.policyArn|endswith: 'policy/AdministratorAccess'
+  selection_offhours:
+    eventTime|re: 'T0[0-5]:[0-5][0-9]:[0-5][0-9]Z$'
+  condition: selection_event and selection_offhours
+falsepositives:
+  - Cambios de emergencia aprobados en ventana de mantenimiento nocturna (requiere ticket break-glass).
+level: high
+tags:
+  - attack.privilege_escalation
+  - attack.t1098
+

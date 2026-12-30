@@ -1,0 +1,25 @@
+title: SQL Injection Patterns in Application HTTP Query Parameters
+id: 8f3a1c92-4b7d-4e11-9a20-110022334403
+status: experimental
+description: Detecta patrones comunes de SQL Injection en parámetros de consulta HTTP en logs de aplicación.
+logsource:
+  category: webserver
+  product: fastapi
+detection:
+  selection_keywords:
+    cs-uri-query|contains|any:
+      - "UNION SELECT"
+      - "OR 1=1"
+      - "' OR '"
+      - "SLEEP("
+      - "BENCHMARK("
+      - "INFORMATION_SCHEMA"
+      - "--"
+  condition: selection_keywords
+falsepositives:
+  - Búsquedas de texto libre que contengan guiones dobles o palabras reservadas SQL en descripciones.
+level: high
+tags:
+  - attack.initial_access
+  - attack.t1190
+

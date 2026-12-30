@@ -1,0 +1,21 @@
+title: AWS CloudTrail Deletion Attempt (Anti-Forensics)
+id: 8f3a1c92-4b7d-4e11-9a20-110022334402
+status: stable
+description: Detecta intentos de eliminar un trail de CloudTrail, incluso si fueron bloqueados por una SCP.
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    eventSource: https://amazonaws.com
+    eventName:
+      - DeleteTrail
+      - StopLogging
+  condition: selection
+falsepositives:
+  - Ninguno en entornos productivos; cualquier eliminación debe pasar por cambio formal de arquitectura.
+level: critical
+tags:
+  - attack.defense_evasion
+  - attack.t1562.008
+

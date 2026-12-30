@@ -1,0 +1,20 @@
+title: AWS S3 Bulk GetObject Exfiltration Pattern
+id: 8f3a1c92-4b7d-4e11-9a20-110022334404
+status: experimental
+description: Detecta más de 100 llamadas s3:GetObject en 5 minutos desde un mismo usuario IAM sobre un mismo bucket.
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    eventSource: https://amazonaws.com
+    eventName: GetObject
+  timeframe: 5m
+  condition: selection | count(requestParameters.bucketName) by userIdentity.arn > 100
+falsepositives:
+  - Procesos ETL programados o backups masivos autorizados (excluir roles batch conocidos).
+level: high
+tags:
+  - attack.collection
+  - attack.t1530
+
