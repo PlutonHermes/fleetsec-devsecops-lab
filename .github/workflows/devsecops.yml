@@ -15,7 +15,7 @@ jobs:
   # JOB 1: Detección de Secretos (Gitleaks)
   secrets-scan:
     name: Secrets Detection (Gitleaks)
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -30,7 +30,7 @@ jobs:
   # JOB 2: SAST (Semgrep) + SCA & SBOM CycloneDX (Trivy FS)
   sast-sca-sbom:
     name: SAST, SCA & SBOM CycloneDX
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -75,7 +75,7 @@ jobs:
   # JOB 3: IaC Security (Terraform Validate + Checkov)
   iac-security:
     name: IaC Security (Terraform & Checkov)
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -102,7 +102,7 @@ jobs:
   # JOB 4: Container Security (Pinned Tag Check + Trivy Image)
   container-security:
     name: Container Build & Trivy Image Scan
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -140,7 +140,7 @@ jobs:
     name: Security Gate Failure Alert
     needs: [secrets-scan, sast-sca-sbom, iac-security, container-security]
     if: failure()
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - name: Create CRITICAL Security Issue on Failure
         uses: actions/github-script@v7
