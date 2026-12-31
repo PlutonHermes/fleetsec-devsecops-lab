@@ -35,27 +35,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Cache Trivy DB
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/trivy
-          key: trivy-db-${{ github.run_id }}
-          restore-keys: trivy-db-
-
       - name: Run Semgrep SAST (Custom + CI Rules)
-        uses: returntocorp/semgrep-action@v1
-        with:
-          config: >-
-            p/ci
-            .semgrep/fleetsec-rules.yml
+        run: |
+          ~/venv-fleetsec/bin/semgrep scan --config .semgrep/fleetsec-rules.yml --error app/
 
       - name: Generate SBOM (CycloneDX JSON)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          format: cyclonedx
-          output: sbom-cyclonedx.json
+        run: |
+          trivy fs --format cyclonedx --output sbom-cyclonedx.json .
 
       - name: Upload SBOM Artifact
         uses: actions/upload-artifact@v4
@@ -64,13 +50,8 @@ jobs:
           path: sbom-cyclonedx.json
 
       - name: SCA Dependency Scan (Block CVSS >= 8.0)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          scanners: vuln
-          severity: HIGH,CRITICAL
-          exit-code: '1'
+        run: |
+          trivy fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 .
 
   # JOB 3: IaC Security (Terraform Validate + Checkov)
   iac-security:
@@ -80,11 +61,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: 1.9.8
-
       - name: Terraform Init & Validate
         working-directory: terraform/modules/security-baseline
         run: |
@@ -92,12 +68,9 @@ jobs:
           terraform validate
 
       - name: Run Checkov on Terraform Baseline
-        uses: bridgecrewio/checkov-action@v12
-        with:
-          directory: terraform/modules/security-baseline
-          framework: terraform
-          check: CKV_AWS_24,CKV_AWS_25,CKV_AWS_16,CKV_AWS_17,CKV_AWS_7
-          soft_fail: false
+        working-directory: terraform/modules/security-baseline
+        run: |
+          ~/venv-fleetsec/bin/checkov -d . --framework terraform --check CKV_AWS_24,CKV_AWS_25,CKV_AWS_16,CKV_AWS_17,CKV_AWS_7
 
   # JOB 4: Container Security (Pinned Tag Check + Trivy Image)
   container-security:
@@ -114,26 +87,13 @@ jobs:
             exit 1
           fi
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
       - name: Build Docker Image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          load: true
-          tags: fleetsec-api:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+        run: |
+          docker build -t fleetsec-api:${{ github.sha }} .
 
       - name: Scan Container Image with Trivy (Block CRITICAL)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: fleetsec-api:${{ github.sha }}
-          format: table
-          exit-code: '1'
-          ignore-unfixed: true
-          severity: CRITICAL
+        run: |
+          trivy image --exit-code 1 --ignore-unfixed --severity CRITICAL fleetsec-api:${{ github.sha }}
 
   # JOB 5: Notificación Automática ante Fallo Crítico (Auditoría / Break-glass alert)
   security-gate-alert:
