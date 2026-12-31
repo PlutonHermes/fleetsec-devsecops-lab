@@ -1,12 +1,11 @@
 rules:
-  # Regla 1: Detectar secretos o JWT_SECRET quemados en código Python
   - id: fleetsec-hardcoded-jwt-secret
     patterns:
       - pattern-either:
-          - pattern: JWT_SECRET = "..."
-          - pattern: SECRET_KEY = "..."
+          - pattern: JWT_SECRET = "$SECRET"
+          - pattern: SECRET_KEY = "$SECRET"
       - metavariable-regex:
-          metavariable: $...
+          metavariable: $SECRET
           regex: .+
     message: "No hardcodees secretos JWT o claves en el código fuente. Usa variables de entorno o AWS Secrets Manager (V-10)."
     languages: [python]
@@ -15,7 +14,6 @@ rules:
       cwe: "CWE-798: Use of Hard-coded Credentials"
       owasp: "A02:2021 - Cryptographic Failures"
 
-  # Regla 2: Detectar credenciales AWS (AKIA...) quemadas
   - id: fleetsec-hardcoded-aws-access-key
     pattern-regex: "AKIA[0-9A-Z]{16}"
     message: "Posible AWS Access Key ID expuesta en el repositorio. Revócala inmediatamente y usa IAM Roles."
@@ -25,7 +23,6 @@ rules:
       cwe: "CWE-798: Use of Hard-coded Credentials"
       owasp: "A07:2021 - Identification and Authentication Failures"
 
-  # Regla 3: Detectar SQL Injection por concatenación o f-strings en consultas
   - id: fleetsec-sqli-fstring-query
     patterns:
       - pattern-either:
@@ -38,9 +35,8 @@ rules:
       cwe: "CWE-89: SQL Injection"
       owasp: "A03:2021 - Injection"
 
-  # Regla 4: Detectar decodificación de JWT sin verificación de firma
   - id: fleetsec-jwt-verify-signature-disabled
-    pattern: jwt.decode(..., options={"verify_signature": False}, ...)
+    pattern: 'jwt.decode(..., options={"verify_signature": False}, ...)'
     message: "Nunca deshabilites verify_signature al decodificar tokens JWT."
     languages: [python]
     severity: ERROR
@@ -48,7 +44,6 @@ rules:
       cwe: "CWE-347: Improper Verification of Cryptographic Signature"
       owasp: "A07:2021 - Identification and Authentication Failures"
 
-  # Regla 5: Detectar endpoints FastAPI de datos sensibles sin dependencia de autenticación
   - id: fleetsec-fastapi-unauthenticated-vehicle-route
     patterns:
       - pattern: |
@@ -66,7 +61,6 @@ rules:
       cwe: "CWE-306: Missing Authentication for Critical Function"
       owasp: "A01:2021 - Broken Access Control"
 
-  # Regla 6: Detectar CORS abierto con comodín "*" y credenciales habilitadas
   - id: fleetsec-fastapi-permissive-cors
     pattern: |
       $APP.add_middleware(
