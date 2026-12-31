@@ -17,7 +17,7 @@ rules:
   - id: fleetsec-hardcoded-aws-access-key
     pattern-regex: "AKIA[0-9A-Z]{16}"
     message: "Posible AWS Access Key ID expuesta en el repositorio. Revócala inmediatamente y usa IAM Roles."
-    languages: [python, yaml, json, generic]
+    languages: [python, yaml, json, regex]
     severity: ERROR
     metadata:
       cwe: "CWE-798: Use of Hard-coded Credentials"
