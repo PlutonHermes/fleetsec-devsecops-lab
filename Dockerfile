@@ -1,7 +1,7 @@
-FROM python:3.12.8-slim-bookworm
+FROM python:3.13.1-alpine3.21
 
 WORKDIR /app
-RUN useradd --create-home --shell /bin/bash appuser
+RUN adduser -D -s /bin/sh appuser
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
